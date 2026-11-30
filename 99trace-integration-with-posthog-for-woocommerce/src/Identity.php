@@ -110,20 +110,78 @@ final class Identity {
 		);
 	}
 
+	/** Snapshot properties that hold an address; their percent-encoding is part of the value. */
+	private const SNAPSHOT_URL_KEYS = array( '$current_url', '$referrer', '$session_entry_url', '$session_entry_referrer', '$pathname', '$session_entry_pathname' );
+
 	/**
-	 * Validate the envelope the browser module sends with the checkout.
+	 * The envelope as a request carried it (JSON from the browser module), decoded and sanitized field
+	 * by field as soon as it is read; from_browser() then validates what is left.
+	 * - IDs, the project key, flag keys and variants are kept only when sanitize_text_field() leaves
+	 *   them unchanged: a changed ID would be someone else's.
+	 * - Addresses (http(s) URLs and paths) go through esc_url_raw(), which keeps their percent-encoding;
+	 *   other text, posthog-js's "$direct" included, through sanitize_text_field().
+	 * - Numbers and booleans stay as they are; anything else is dropped.
 	 *
-	 * @param mixed $payload JSON string or array.
+	 * @param mixed $payload JSON string or decoded array.
 	 * @return array<string, mixed>|null
 	 */
-	public static function from_browser( $payload, string $token ): ?array {
+	public static function sanitize_envelope( $payload ): ?array {
 		if ( is_string( $payload ) ) {
 			if ( strlen( $payload ) > 16000 ) {
 				return null;
 			}
 			$payload = json_decode( $payload, true );
 		}
-		if ( ! is_array( $payload ) || 1 !== (int) ( $payload['v'] ?? 0 ) ) {
+		if ( ! is_array( $payload ) ) {
+			return null;
+		}
+		$text  = static fn( string $v ): string => function_exists( 'sanitize_text_field' ) ? sanitize_text_field( $v ) : $v;
+		$exact = static fn( $v ): ?string => is_string( $v ) && $text( $v ) === $v ? $v : null;
+		$url   = static fn( string $v ): string => function_exists( 'esc_url_raw' ) && preg_match( '#^(https?://|/)#i', $v ) ? esc_url_raw( $v ) : $text( $v );
+		$clean = array();
+		foreach ( $payload as $k => $v ) {
+			$k = (string) $k;
+			if ( 'flags' === $k ) {
+				$clean['flags'] = array();
+				foreach ( is_array( $v ) ? $v : array() as $flag => $variant ) {
+					$flag = $exact( (string) $flag );
+					if ( null !== $flag && ( is_bool( $variant ) || null !== $exact( $variant ) ) ) {
+						$clean['flags'][ $flag ] = $variant;
+					}
+				}
+			} elseif ( 'props' === $k ) {
+				$clean['props'] = array();
+				foreach ( is_array( $v ) ? self::SNAPSHOT_KEYS : array() as $prop ) {
+					if ( ! array_key_exists( $prop, $v ) ) {
+						continue;
+					}
+					$value = $v[ $prop ];
+					if ( is_string( $value ) ) {
+						$clean['props'][ $prop ] = in_array( $prop, self::SNAPSHOT_URL_KEYS, true ) ? $url( $value ) : $text( $value );
+					} elseif ( is_int( $value ) || is_float( $value ) || is_bool( $value ) ) {
+						$clean['props'][ $prop ] = $value;
+					} elseif ( '$active_feature_flags' === $prop && is_array( $value ) ) {
+						$clean['props'][ $prop ] = array_values( array_filter( array_map( $exact, $value ), 'is_string' ) );
+					}
+				}
+			} elseif ( is_int( $v ) || is_float( $v ) || is_bool( $v ) ) {
+				$clean[ $k ] = $v;
+			} elseif ( null !== $exact( $v ) ) {
+				$clean[ $k ] = $v;
+			}
+		}
+		return $clean;
+	}
+
+	/**
+	 * Validate the envelope the browser module sends with the checkout.
+	 *
+	 * @param mixed $payload JSON string or array; sanitized here as well (sanitize_envelope() changes nothing it already cleaned).
+	 * @return array<string, mixed>|null
+	 */
+	public static function from_browser( $payload, string $token ): ?array {
+		$payload = self::sanitize_envelope( $payload );
+		if ( null === $payload || 1 !== (int) ( $payload['v'] ?? 0 ) ) {
 			return null;
 		}
 		if ( isset( $payload['token'] ) && '' !== $token && $payload['token'] !== $token ) {

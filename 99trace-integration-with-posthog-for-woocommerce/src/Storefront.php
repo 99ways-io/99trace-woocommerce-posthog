@@ -370,7 +370,7 @@ final class Storefront {
 			if ( ! $order instanceof \WC_Order || ! hash_equals( $order->get_order_key(), $key ) ) {
 				return;
 			}
-			if ( isset( $_GET['order_id'] ) && (int) $_GET['order_id'] !== (int) $order_id ) { // phpcs:ignore
+			if ( isset( $_GET['order_id'] ) && absint( wp_unslash( $_GET['order_id'] ) ) !== (int) $order_id ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the order key above is the proof.
 				return;
 			}
 			if ( ! defined( 'DONOTCACHEPAGE' ) ) {

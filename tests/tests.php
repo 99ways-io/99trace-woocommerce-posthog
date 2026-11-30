@@ -210,6 +210,36 @@ check( 'envelope: identity from the browser module', $m && '0198-browser-def' ==
 check( 'envelope: browser snapshot and attribution carried', $m && 'Mobile Safari' === ( $m['properties']['$browser'] ?? '' ) && 'instagram' === ( $m['properties']['$session_entry_utm_source'] ?? '' ) && [ 'checkout-test' => 'test' ] === ( $m['properties']['checkout_flags'] ?? null ) );
 check( 'envelope: order key stripped from URLs', $m && false === strpos( wp_json_encode( $m ), 'wc_order_SECRET' ) && 'https://shop.example/checkout/?x=1' === ( $m['properties']['$current_url'] ?? '' ) );
 
+// 5a. Sanitizing the envelope (1.1.2) leaves what posthog-js really sends unchanged: encoded and non-Latin
+// addresses, "$direct", ad click IDs, flags with dashes and underscores, numbers and booleans.
+$real = [ 'v' => 1, 'token' => SEND_KEY, 'distinct_id' => '019a1d03-9551-7bf3-992e-90516561c753', 'device_id' => '019a1d03-9551-7bf3-992e-90516561c753', 'session_id' => '019a1d03-9551-747a-b453-919614c51456', 'user_state' => 'anonymous', 'person_processing' => false, 'capturing' => true, 'consent_status' => 'granted', 'flags' => [ 'checkout-test' => 'test', 'new_header' => true, 'Old-Flag_2' => false ], 'props' => [ '$os' => 'Mac OS X', '$os_version' => '10.15.7', '$browser' => 'Chrome', '$browser_version' => 131, '$raw_user_agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', '$screen_width' => 1512, '$viewport_height' => 812.5, '$timezone' => 'Europe/Amsterdam', '$current_url' => 'https://shop.example/afrekenen/?utm_campaign=Black%20Friday&q=caf%C3%A9', '$pathname' => '/produit/caf%C3%A9-cr%C3%A8me/', '$referrer' => '$direct', '$referring_domain' => '$direct', '$session_entry_url' => 'https://shop.example/l/?utm_source=facebook&fbclid=IwZXh0bgNhZW0BMABhZGlkAasT3stCl1cK1D&gad_source=1', '$session_entry_referrer' => 'https://www.google.com/', '$session_entry_utm_campaign' => 'Black Friday 50% korting', 'gclid' => 'Cj0KCQiA_x-yBhDdARIsAKpR', '$active_feature_flags' => [ 'checkout-test', 'new_header' ], '$fbc' => 'fb.1.1794494780698.IwZXh0bgNhZW0BMABhZGlkAasT3stCl1cK1D' ], 'captured_at' => '2026-11-30T10:20:16.000Z' ];
+$sorted = static function ( $env ) {
+	if ( is_array( $env ) && isset( $env['props'] ) ) {
+		ksort( $env['props'] );
+	}
+	return $env;
+};
+check( 'envelope sanitizing: real posthog-js values unchanged', $sorted( $real ) === $sorted( Identity::sanitize_envelope( wp_json_encode( $real ) ) ) );
+check( 'envelope sanitizing: unchanged through a real request (slashed POST, unslashed by the plugin)', $sorted( $real ) === $sorted( Identity::sanitize_envelope( wp_unslash( wp_slash( wp_json_encode( $real ) ) ) ) ) );
+
+// 5b. A tampered envelope at checkout: text cleaned, tagged IDs and flags dropped, addresses cleaned, the rest kept.
+$bad                 = $real;
+$bad['flags']        = [ 'checkout-test' => 'test', '<img src=x onerror=alert(1)>' => true, 'variant-tag' => 'a<script>x</script>', "line\nbreak" => true ];
+$bad['props']        = [ '$browser' => '<b>Chrome</b>', '$session_entry_utm_campaign' => "Spring\nsale", '$current_url' => 'https://shop.example/checkout/?x="><script>alert(1)</script>', '$referrer' => 'javascript:alert(1)', '$active_feature_flags' => [ 'checkout-test', '<i>x</i>' ], '$screen_width' => 1512, 'email' => 'never@copied' ];
+$bad['user_state']   = 'anonymous<script>';
+$clean               = Identity::sanitize_envelope( wp_json_encode( $bad ) );
+check( 'envelope sanitizing: tagged flag keys and variants dropped, clean flag kept', [ 'checkout-test' => 'test' ] === ( $clean['flags'] ?? null ) );
+check( 'envelope sanitizing: text stripped of tags and line breaks', 'Chrome' === ( $clean['props']['$browser'] ?? '' ) && 'Spring sale' === ( $clean['props']['$session_entry_utm_campaign'] ?? '' ) );
+check( 'envelope sanitizing: addresses through esc_url_raw, no markup left', false === strpos( (string) ( $clean['props']['$current_url'] ?? '' ), '<' ) && false === strpos( (string) ( $clean['props']['$current_url'] ?? '' ), '"' ) && false === strpos( (string) ( $clean['props']['$referrer'] ?? '' ), '<' ) );
+check( 'envelope sanitizing: numbers kept, unknown and dirty fields dropped', 1512 === ( $clean['props']['$screen_width'] ?? null ) && ! isset( $clean['props']['email'] ) && [ 'checkout-test' ] === ( $clean['props']['$active_feature_flags'] ?? null ) && ! isset( $clean['user_state'] ) );
+check( 'envelope sanitizing: a tagged visitor ID is refused, never cleaned into another ID', null === Identity::from_browser( wp_json_encode( [ 'distinct_id' => '<b>0198-browser-def</b>' ] + $real ), SEND_KEY ) );
+$_POST[ Orders::FIELD ] = wp_slash( wp_json_encode( [ 'distinct_id' => '0198-browser-tampered', 'device_id' => '0198-browser-tampered' ] + $bad ) );
+$_COOKIE                = [];
+$o                      = checkout( $p );
+unset( $_POST[ Orders::FIELD ] );
+$stored = json_decode( (string) wc_get_order( $o->get_id() )->get_meta( Orders::META_IDENTITY ), true );
+check( 'tampered checkout envelope: stored on the order only after sanitizing', '0198-browser-tampered' === ( $stored['distinct_id'] ?? '' ) && [ 'checkout-test' => 'test' ] === ( $stored['flags'] ?? null ) && 'Chrome' === ( $stored['props']['$browser'] ?? '' ) && false === strpos( (string) wc_get_order( $o->get_id() )->get_meta( Orders::META_IDENTITY ), '<' ) );
+
 // 6. No cookie and no envelope (no consent record, no identity): not sent.
 $before_n = count( sent_events() );
 $o        = checkout( $p );

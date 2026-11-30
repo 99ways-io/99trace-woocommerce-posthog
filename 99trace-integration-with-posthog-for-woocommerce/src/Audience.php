@@ -57,10 +57,16 @@ final class Audience {
 			return false;
 		}
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only detection, nothing is changed.
-		if ( self::has_preview_params( $_GET ) || ( isset( $_GET['preview'] ) && 'true' === $_GET['preview'] ) ) {
-			return true;
+		$query = array();
+		foreach ( array_merge( self::PREVIEW_PARAMS, array( 'preview' ) ) as $param ) {
+			if ( isset( $_GET[ $param ] ) ) {
+				$query[ $param ] = map_deep( wp_unslash( $_GET[ $param ] ), 'sanitize_text_field' );
+			}
 		}
 		// phpcs:enable
+		if ( self::has_preview_params( $query ) || 'true' === ( $query['preview'] ?? '' ) ) {
+			return true;
+		}
 		if ( ( function_exists( 'is_customize_preview' ) && is_customize_preview() ) || ( did_action( 'parse_query' ) && function_exists( 'is_preview' ) && is_preview() ) ) {
 			return true;
 		}

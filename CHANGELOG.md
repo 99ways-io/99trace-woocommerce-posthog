@@ -2,6 +2,14 @@
 
 All notable changes to 99Trace. Versions follow [semantic versioning](https://semver.org); the WordPress.org readme carries the same entries for users.
 
+## 1.1.2 – 2026-11-30
+
+Asked for by the second WordPress.org review (28 Nov 2026). Events and orders behave as in 1.1.1 for everything posthog-js sends.
+
+### Changed
+- The browser module's identity envelope (classic checkout field, block checkout extension data, the thank-you page's link request) is decoded and sanitized as soon as it is read (`Identity::sanitize_envelope()`), then validated as before (`Identity::from_browser()`): IDs, the project key, feature flag keys and variants are kept only when `sanitize_text_field()` leaves them unchanged; addresses (`$current_url`, `$referrer`, `$pathname` and their session-entry versions) go through `esc_url_raw()`, which keeps percent-encoding; other text through `sanitize_text_field()`; numbers and booleans as they are.
+- Page-builder preview parameters and the thank-you page's `order_id` are sanitized (`sanitize_text_field()`, `absint()`) before they are compared.
+
 ## 1.1.1 – 2026-11-23
 
 Changes asked for by the WordPress.org plugin review (21 Nov 2026). Events, orders and settings behave as in 1.1.0.

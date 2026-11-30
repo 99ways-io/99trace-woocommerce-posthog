@@ -75,22 +75,23 @@ final class Orders {
 	/* ----------------------------------------------------------------- capture */
 
 	public function capture_classic( $order, $data = array() ): void {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce verified its checkout nonce before creating the order; JSON from posthog-js, validated field by field in Identity::from_browser().
-		$raw = isset( $_POST[ self::FIELD ] ) ? wp_unslash( $_POST[ self::FIELD ] ) : null;
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce verified its checkout nonce before creating the order; the JSON is decoded and sanitized field by field right here (Identity::sanitize_envelope()), then validated in Identity::from_browser().
+		$browser = isset( $_POST[ self::FIELD ] ) && is_string( $_POST[ self::FIELD ] ) ? Identity::sanitize_envelope( wp_unslash( $_POST[ self::FIELD ] ) ) : null;
 		if ( $order instanceof \WC_Order ) {
-			$this->capture( $order, is_string( $raw ) ? $raw : null );
+			$this->capture( $order, $browser );
 		}
 	}
 
 	public function capture_store_api( $order, $request = null ): void {
 		try {
 			$ext = $request instanceof \WP_REST_Request ? (array) $request->get_param( 'extensions' ) : array();
-			$raw = $ext[ self::STORE_API ]['identity'] ?? null;
+			$raw     = $ext[ self::STORE_API ]['identity'] ?? null;
+			$browser = is_string( $raw ) ? Identity::sanitize_envelope( $raw ) : null;
 		} catch ( \Throwable $e ) {
-			$raw = null;
+			$browser = null;
 		}
 		if ( $order instanceof \WC_Order ) {
-			$this->capture( $order, is_string( $raw ) ? $raw : null );
+			$this->capture( $order, $browser );
 		}
 	}
 
@@ -152,7 +153,11 @@ final class Orders {
 	 * A later capture (the checkout submission after a draft order, a payment retry) may refresh it
 	 * but never weakens it: see may_replace().
 	 */
-	private function capture( \WC_Order $order, ?string $browser_raw ): void {
+	/**
+	 * @param \WC_Order  $order       The order being created.
+	 * @param array|null $browser_env The browser module's envelope, already sanitized (Identity::sanitize_envelope()).
+	 */
+	private function capture( \WC_Order $order, ?array $browser_env ): void {
 		if ( ! Settings::active() || ! self::is_buyer_request() ) {
 			return;
 		}
@@ -161,7 +166,7 @@ final class Orders {
 			$cookies  = Util::request_cookies();
 			$ckey     = Settings::cookie_key();
 			$cookie   = '' !== $ckey ? Identity::from_cookie( Util::cookie( $cookies, Identity::cookie_name( $ckey ) ), $now ) : null;
-			$browser  = ( null !== $browser_raw && '' !== $browser_raw ) ? Identity::from_browser( $browser_raw, Settings::token() ) : null;
+			$browser  = null !== $browser_env ? Identity::from_browser( $browser_env, Settings::token() ) : null;
 			$shop     = Visitor::from_cookie();
 			// Evidence of an earlier consent: posthog-js's cookie, or the envelope of a posthog-js that is capturing.
 			// A switched-off posthog-js (before the answer) and the shop's own visitor cookie are no such evidence.

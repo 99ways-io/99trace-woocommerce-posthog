@@ -177,8 +177,8 @@ final class Visitor {
 			$request = array(
 				'order_id' => isset( $_POST['order_id'] ) ? absint( wp_unslash( $_POST['order_id'] ) ) : 0,
 				'key'      => isset( $_POST['key'] ) && is_string( $_POST['key'] ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : '',
-				// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON from posthog-js, validated field by field in Identity::from_browser().
-				'identity' => isset( $_POST['identity'] ) && is_string( $_POST['identity'] ) ? wp_unslash( $_POST['identity'] ) : null,
+				// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the JSON is decoded and sanitized field by field right here (Identity::sanitize_envelope()), then validated in Identity::from_browser().
+				'identity' => isset( $_POST['identity'] ) && is_string( $_POST['identity'] ) ? Identity::sanitize_envelope( wp_unslash( $_POST['identity'] ) ) : null,
 			);
 			// phpcs:enable WordPress.Security.NonceVerification.Missing
 			$linked = self::link_request( $request, Util::request_cookies() );
@@ -194,7 +194,7 @@ final class Visitor {
 	 * guest's order, only to an anonymous visitor (never an account or an identified person), only within
 	 * the thank-you page link's age, and only with consent on this request.
 	 *
-	 * @param array $post    Request fields: order_id, key, identity (the envelope as JSON).
+	 * @param array $post    Request fields: order_id, key, identity (the envelope: sanitized array, or JSON).
 	 * @param array $cookies Request cookies.
 	 */
 	public static function link_request( array $post, array $cookies ): bool {
@@ -211,7 +211,7 @@ final class Visitor {
 		if ( time() - $created > (int) apply_filters( 'w99_phwc_return_link_max_age', DAY_IN_SECONDS, $order ) ) {
 			return false;
 		}
-		$browser = isset( $post['identity'] ) && is_string( $post['identity'] ) ? Identity::from_browser( $post['identity'], Settings::token() ) : null;
+		$browser = isset( $post['identity'] ) && ( is_string( $post['identity'] ) || is_array( $post['identity'] ) ) ? Identity::from_browser( $post['identity'], Settings::token() ) : null;
 		if ( null === $browser || false === ( $browser['capturing'] ?? null ) ) {
 			return false;
 		}

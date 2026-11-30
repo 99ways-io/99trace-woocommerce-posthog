@@ -4,7 +4,7 @@ Tags: posthog, woocommerce, analytics, server-side tracking, ab testing
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -152,6 +152,9 @@ Bugs and ideas: [GitHub issues](https://github.com/99ways-io/99trace-woocommerce
 
 == Changelog ==
 
+= 1.1.2 =
+* Changed: the browser identity sent with the checkout and from the thank-you page is sanitized field by field as soon as it is read: IDs, feature flag keys and variants are kept only when clean, text is sanitized, addresses go through esc_url_raw(). Preview parameters and the thank-you page's order number are sanitized too. Events and orders behave as before.
+
 = 1.1.1 =
 * Changed: the plugin is now called "99Trace: Easy Integration with PostHog for WooCommerce" (folder and text domain `99trace-integration-with-posthog-for-woocommerce`). Settings, order data and visitor IDs are unchanged.
 * Changed: request data (cookies, browser headers, form fields) is sanitized as it is read. Events, orders and settings behave as before.
@@ -171,6 +174,9 @@ Bugs and ideas: [GitHub issues](https://github.com/99ways-io/99trace-woocommerce
 * Fixed: the coverage report now counts orders that a gateway marks paid without a payment date, such as cash on delivery. 99Trace already sent their purchases.
 
 == Upgrade Notice ==
+
+= 1.1.2 =
+Stricter cleaning of the browser identity sent with orders. Tracking is unchanged.
 
 = 1.1.1 =
 New name and stricter cleaning of request data. Tracking is unchanged.
