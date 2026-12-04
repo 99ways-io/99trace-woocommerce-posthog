@@ -2,6 +2,14 @@
 
 All notable changes to 99Trace. Versions follow [semantic versioning](https://semver.org); the WordPress.org readme carries the same entries for users.
 
+## 1.1.3 – 2026-12-04
+
+Asked for by the third WordPress.org review (3 Dec 2026).
+
+### Fixed
+- A refusal in the buyer's browser (posthog-js consent status `denied`) or a posthog-js that is not capturing now wins over the shop's server-side consent state. `Identity::resolve()` records such an order with consent `denied` (reason `consent_denied`) or `unknown` (reason `capture_disabled`, which a later accept on the thank-you page can still link) instead of keeping the shop's `granted`, `implied` or `not_required`.
+- New `Identity::allows_context()` decides whether an order's events may describe the buyer (IP address, user agent and parsed browser, page URL, referrer, WooCommerce attribution): only when the order is linked, or consent allows linking and the browser neither refused nor was switched off. Events and the send/skip decision use it, so orders saved by 1.1.2 or earlier with the shop's consent next to a browser refusal are covered too. Such orders are skipped, or counted anonymously without those details when "Orders without consent" is set to count them.
+
 ## 1.1.2 – 2026-11-30
 
 Asked for by the second WordPress.org review (28 Nov 2026). Events and orders behave as in 1.1.1 for everything posthog-js sends.

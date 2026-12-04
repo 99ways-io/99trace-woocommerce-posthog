@@ -282,6 +282,56 @@ $id = json_decode( (string) wc_get_order( $o->get_id() )->get_meta( '_99w_ph_ide
 check( 'later capture without consent: identity from checkout kept', '0197-visitor-abc' === ( $id['distinct_id'] ?? '' ) && true === ( $id['linked'] ?? null ) );
 $_COOKIE = [ $cookie_name => $cookie_json ];
 
+// 6f. The browser's "no" wins over the shop's "yes" (WordPress.org review 3): an envelope that refused PostHog,
+// or a posthog-js that is switched off, while the shop's consent cookie says granted. The order is never
+// linked and its events carry nothing that describes the buyer: no IP, browser, page, referrer or ad source.
+$no_buyer_details = static function ( $m ) {
+	foreach ( array_keys( $m['properties'] ?? [] ) as $k ) {
+		if ( in_array( $k, [ '$ip', '$raw_user_agent', '$browser', '$os', '$device_type', '$current_url', '$pathname', '$referrer', '$referring_domain', 'gclid', '$fbc' ], true ) || 0 === strpos( $k, 'utm_' ) || 0 === strpos( $k, '$session_entry' ) ) {
+			return false;
+		}
+	}
+	return ! empty( $m['properties']['$geoip_disable'] );
+};
+$granted_cb = rawurlencode( "{stamp:'y',necessary:true,preferences:false,statistics:true,marketing:false,method:'explicit',ver:1}" );
+foreach ( [ 'refused in the browser' => [ 'consent_status' => 'denied' ], 'PostHog switched off in the browser' => [ 'capturing' => false, 'consent_status' => 'pending' ] ] as $case => $over ) {
+	$distinct = '019a1d03-9551-7bf3-992e-' . substr( md5( $case ), 0, 12 );
+	foreach ( [ 'skip', 'anonymous' ] as $mode ) {
+		set_opt( 'unconsented_orders', $mode );
+		$before_n               = count( sent_events( 'Order Completed' ) );
+		$_COOKIE                = [ 'CookieConsent' => $granted_cb ];
+		$_POST[ Orders::FIELD ] = wp_slash( wp_json_encode( $over + [ 'distinct_id' => $distinct, 'device_id' => $distinct ] + $real ) );
+		$o                      = checkout( $p );
+		unset( $_POST[ Orders::FIELD ] );
+		$id = json_decode( (string) wc_get_order( $o->get_id() )->get_meta( Orders::META_IDENTITY ), true );
+		$o->payment_complete( 'tr_6f_' . md5( $case . $mode ) );
+		run_pending();
+		$expect = 'consent_status' === array_key_first( $over ) ? [ 'consent_denied', 'denied' ] : [ 'capture_disabled', 'unknown' ];
+		check( "shop says granted, $case: recorded as " . $expect[1] . ', not linked', false === ( $id['linked'] ?? null ) && $expect === [ $id['reason'] ?? '', $id['consent'] ?? '' ] && [] === ( $id['props'] ?? null ), wp_json_encode( $id ) );
+		if ( 'skip' === $mode ) {
+			check( "shop says granted, $case, unconsented orders skipped: not sent", $before_n === count( sent_events( 'Order Completed' ) ) && 'skipped' === ( state( $o )['status'] ?? '' ) );
+		} else {
+			$m = last_event( 'Order Completed' );
+			check( "shop says granted, $case, counted anonymously: no IP, browser, page or ad source", $m && (string) $o->get_id() === $m['properties']['order_id'] && 0 === strpos( $m['distinct_id'], '99hog:order:' ) && $no_buyer_details( $m ), wp_json_encode( $m['properties'] ?? null ) );
+		}
+	}
+}
+// Control: the same envelope with PostHog capturing and consent granted is linked and carries the buyer's details.
+set_opt( 'unconsented_orders', 'skip' );
+$_COOKIE                = [ 'CookieConsent' => $granted_cb ];
+$_POST[ Orders::FIELD ] = wp_slash( wp_json_encode( [ 'distinct_id' => '019a1d03-9551-7bf3-992e-0000000006f0', 'device_id' => '019a1d03-9551-7bf3-992e-0000000006f0' ] + $real ) );
+$o                      = checkout( $p );
+unset( $_POST[ Orders::FIELD ] );
+$o->payment_complete( 'tr_6f_control' );
+run_pending();
+$m = last_event( 'Order Completed' );
+check( 'control: browser and shop both say yes: linked, with IP and browser', $m && '019a1d03-9551-7bf3-992e-0000000006f0' === $m['distinct_id'] && isset( $m['properties']['$ip'] ) && 'Chrome' === ( $m['properties']['$browser'] ?? '' ) );
+// An identity stored by 1.1.2 or earlier kept the shop's "granted" next to the browser's refusal: still no buyer details.
+$legacy = [ 'distinct_id' => '99hog:order:legacy', 'source' => 'none', 'linked' => false, 'reason' => 'consent_denied', 'consent' => 'granted', 'props' => [] ];
+$ev     = \W99Phwc\Events::build( 'Order Refunded', 'refund', [ 'legacy' ], gmdate( 'Y-m-d\TH:i:s\Z' ), [ 'order_id' => 'legacy' ], $legacy, [ 'ip' => '203.0.113.9', 'user_agent' => $real['props']['$raw_user_agent'], 'current_url' => 'https://shop.example/checkout/', 'referrer' => 'https://www.google.com/' ] );
+check( 'identity stored before 1.1.3 (refused in the browser, shop granted): no buyer details', ! Identity::allows_context( $legacy ) && $no_buyer_details( $ev ), wp_json_encode( $ev['properties'] ) );
+$_COOKIE = [ $cookie_name => $cookie_json ];
+
 // 7. Order placed before the plugin was switched on: nothing frozen, not sent.
 set_opt( 'mode', 'off' );
 $_COOKIE  = [ $cookie_name => $cookie_json ];

@@ -4,7 +4,7 @@ Tags: posthog, woocommerce, analytics, server-side tracking, ab testing
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -72,7 +72,7 @@ Event and property names follow PostHog's ecommerce events. Amounts are numbers;
 
 **From your shop's server** to the PostHog host in the settings (`https://eu.i.posthog.com`, `https://us.i.posthog.com`, your self-hosted PostHog or your own proxy):
 
-* When an order is paid, refunded or cancelled, or its payment fails: the order's ID and number, its products (ID, SKU, name, price, quantity and the product's public WooCommerce data: attributes, categories, tags, brand, prices, stock status, dimensions; custom fields only if you choose so under Events), totals, tax, shipping, discounts, coupons, currency and payment method; the buyer's PostHog visitor, device and session IDs and active feature flags as saved at checkout; the address of the checkout page and the campaign parameters it carried; the buyer's IP address and browser (user agent), unless the order has no consent or "Locate buyers by their own IP address" is off.
+* When an order is paid, refunded or cancelled, or its payment fails: the order's ID and number, its products (ID, SKU, name, price, quantity and the product's public WooCommerce data: attributes, categories, tags, brand, prices, stock status, dimensions; custom fields only if you choose so under Events), totals, tax, shipping, discounts, coupons, currency and payment method; the buyer's PostHog visitor, device and session IDs and active feature flags as saved at checkout; the address of the checkout page and the campaign parameters it carried; the buyer's IP address and browser (user agent), unless the order has no consent, the buyer refused or switched off PostHog in their browser, or "Locate buyers by their own IP address" is off.
 * When a product is added to or removed from the cart, a coupon is applied or removed, or the checkout is opened: the product or coupon and the cart's value, under the visitor's ID, with the visitor's IP address and browser.
 * With "Customer details on the person" on, and only for visitors who may be recorded: the buyer's e-mail address, first and last name and phone number, as properties of their person in PostHog.
 * Never: postal addresses, order keys, or customer details of an order counted anonymously.
@@ -152,6 +152,9 @@ Bugs and ideas: [GitHub issues](https://github.com/99ways-io/99trace-woocommerce
 
 == Changelog ==
 
+= 1.1.3 =
+* Fixed: when the buyer's browser refused PostHog or had it switched off, an order is now treated as without consent even where the shop's consent setting says yes: it is not linked, and if it is counted anonymously it carries no IP address, browser, page address, referrer or campaign source. Orders saved by earlier versions are handled the same way.
+
 = 1.1.2 =
 * Changed: the browser identity sent with the checkout and from the thank-you page is sanitized field by field as soon as it is read: IDs, feature flag keys and variants are kept only when clean, text is sanitized, addresses go through esc_url_raw(). Preview parameters and the thank-you page's order number are sanitized too. Events and orders behave as before.
 
@@ -174,6 +177,9 @@ Bugs and ideas: [GitHub issues](https://github.com/99ways-io/99trace-woocommerce
 * Fixed: the coverage report now counts orders that a gateway marks paid without a payment date, such as cash on delivery. 99Trace already sent their purchases.
 
 == Upgrade Notice ==
+
+= 1.1.3 =
+A refusal or opt-out in the buyer's browser now always wins over the shop's consent setting.
 
 = 1.1.2 =
 Stricter cleaning of the browser identity sent with orders. Tracking is unchanged.

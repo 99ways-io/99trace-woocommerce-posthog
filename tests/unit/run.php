@@ -158,9 +158,13 @@ check( 'resolve cookie fallback', array( $r['source'], $r['distinct_id'] ), arra
 $r = Identity::resolve( $b, $c, null, Consent::DENIED, $fallback );
 check( 'resolve consent denied', array( $r['linked'], $r['reason'], $r['distinct_id'] ), array( false, 'consent_denied', $fallback ) );
 $r = Identity::resolve( array( 'consent_status' => 'denied' ) + $b, null, null, Consent::GRANTED, $fallback );
-check( 'resolve posthog opted out', $r['reason'], 'consent_denied' );
+check( 'resolve posthog opted out: refused, whatever the shop says', array( $r['reason'], $r['consent'], $r['linked'], Identity::allows_context( $r ) ), array( 'consent_denied', 'denied', false, false ) );
 $r = Identity::resolve( array( 'capturing' => false ) + $b, null, null, Consent::GRANTED, $fallback );
-check( 'resolve capture disabled', $r['reason'], 'capture_disabled' );
+check( 'resolve capture disabled: not answered, may still be linked later', array( $r['reason'], $r['consent'], $r['linked'], Identity::allows_context( $r ) ), array( 'capture_disabled', 'unknown', false, false ) );
+$r = Identity::resolve( array( 'capturing' => false ) + $b, null, null, Consent::NOT_REQUIRED, $fallback );
+check( 'resolve capture disabled where no consent is needed: still no buyer details', array( $r['consent'], Identity::allows_context( $r ) ), array( 'unknown', false ) );
+check( 'allows_context: identity stored before 1.1.3 with the shop\'s consent', Identity::allows_context( array( 'linked' => false, 'reason' => 'capture_disabled', 'consent' => 'granted' ) ), false );
+check( 'allows_context: consented, no PostHog identity (blocker)', Identity::allows_context( array( 'linked' => false, 'reason' => 'no_identity', 'consent' => 'granted' ) ), true );
 $r = Identity::resolve( null, null, 'wc:shop:7', Consent::NOT_REQUIRED, $fallback );
 check( 'resolve customer account', array( $r['source'], $r['distinct_id'], $r['process_person'] ), array( 'customer_account', 'wc:shop:7', true ) );
 $r = Identity::resolve( null, null, 'wc:shop:7', Consent::GRANTED, $fallback );

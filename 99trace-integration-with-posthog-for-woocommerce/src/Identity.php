@@ -248,6 +248,23 @@ final class Identity {
 	}
 
 	/**
+	 * Whether an order's events may describe the buyer (IP address, browser, page, referrer, ad source): the
+	 * order is linked to the visitor, or consent is on record and the browser neither refused nor had PostHog
+	 * switched off. Also covers identities stored before 1.1.3, which kept the shop's consent in those cases.
+	 *
+	 * @param array<string, mixed> $identity Frozen identity of an order.
+	 */
+	public static function allows_context( array $identity ): bool {
+		if ( ! empty( $identity['linked'] ) ) {
+			return true;
+		}
+		if ( in_array( $identity['reason'] ?? '', array( 'consent_denied', 'capture_disabled' ), true ) ) {
+			return false;
+		}
+		return Consent::allows_linking( (string) ( $identity['consent'] ?? '' ) );
+	}
+
+	/**
 	 * Whom an order belongs to in PostHog. Decided once per order and frozen.
 	 *
 	 * @param array|null  $browser  Envelope from the checkout.
@@ -259,13 +276,14 @@ final class Identity {
 	 * @return array<string, mixed>
 	 */
 	public static function resolve( ?array $browser, ?array $cookie, ?string $customer, string $consent, string $fallback, ?array $shop = null ): array {
-		$unlinked = static function ( string $reason ) use ( $fallback, $consent ): array {
+		// $state: the consent recorded on the order when the browser's answer is stricter than the shop's.
+		$unlinked = static function ( string $reason, ?string $state = null ) use ( $fallback, $consent ): array {
 			return array(
 				'distinct_id'    => $fallback,
 				'source'         => self::SOURCE_NONE,
 				'linked'         => false,
 				'reason'         => $reason,
-				'consent'        => $consent,
+				'consent'        => $state ?? $consent,
 				'device_id'      => null,
 				'session_id'     => null,
 				'user_state'     => null,
@@ -278,11 +296,13 @@ final class Identity {
 		if ( Consent::DENIED === $consent ) {
 			return $unlinked( 'consent_denied' );
 		}
+		// The browser's refusal or opt-out wins over the shop's consent: the order is recorded as refused, or as
+		// not answered yet when PostHog is only switched off (a later accept can still link it).
 		if ( null !== $browser && 'denied' === ( $browser['consent_status'] ?? null ) ) {
-			return $unlinked( 'consent_denied' );
+			return $unlinked( 'consent_denied', Consent::DENIED );
 		}
 		if ( null !== $browser && false === ( $browser['capturing'] ?? null ) ) {
-			return $unlinked( 'capture_disabled' );
+			return $unlinked( 'capture_disabled', Consent::UNKNOWN );
 		}
 		$pick = null;
 		$source = null;

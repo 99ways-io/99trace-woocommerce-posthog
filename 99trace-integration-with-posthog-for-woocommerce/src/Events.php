@@ -32,7 +32,7 @@ final class Events {
 		$strip     = Settings::strip_params();
 		$linked    = ! empty( $identity['linked'] );
 		// Consented but unlinked (no PostHog identity in the browser): the order is described, not linked.
-		$consented = $linked || Consent::allows_linking( (string) ( $identity['consent'] ?? '' ) );
+		$consented = Identity::allows_context( $identity );
 
 		// 1. What the browser knew at checkout (only for linked visitors: it describes them).
 		$snapshot = $linked ? (array) ( $identity['props'] ?? array() ) : array();
@@ -164,7 +164,7 @@ final class Events {
 			'customer_type'        => $o['customer_type'],
 			'order_placed_at'      => $o['created_at'],
 			'returning_customer'   => self::returning_customer( $order ),
-		) + OrderData::wc_attribution( $order, ! empty( $identity['linked'] ) || Consent::allows_linking( (string) ( $identity['consent'] ?? '' ) ) );
+		) + OrderData::wc_attribution( $order, Identity::allows_context( $identity ) );
 		// The buyer's details on their person (never on an anonymous order): PostHog's destinations hash them for the ad platforms.
 		// Only on a person PostHog keeps: never with "only logged-in customers" for an anonymous visitor.
 		$person_kept = ! empty( $identity['process_person'] ) || 'always' === Settings::get( 'person_profiles' );

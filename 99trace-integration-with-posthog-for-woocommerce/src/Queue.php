@@ -104,7 +104,7 @@ final class Queue {
 		$events     = isset( $log['events'] ) && is_array( $log['events'] ) ? $log['events'] : array();
 		$occurrence = count( $events ) + 1;
 		$identity   = Orders::identity( $order );
-		if ( empty( $identity['linked'] ) && ! Consent::allows_linking( (string) ( $identity['consent'] ?? '' ) ) && 'anonymous' !== Settings::get( 'unconsented_orders' ) ) {
+		if ( ! Identity::allows_context( $identity ) && 'anonymous' !== Settings::get( 'unconsented_orders' ) ) {
 			return;
 		}
 		$event         = Events::payment_failed( $order, $status, $occurrence, Util::utc(), $identity, Orders::capture_context( $order ) );
@@ -256,7 +256,7 @@ final class Queue {
 			$identity = Orders::fresh_identity( $order ) ?? Orders::identity( $order );
 			// Without consent the order is not sent (unless the store counts such orders anonymously).
 			// With consent but no PostHog identity (blocker, script failed) it is still counted, unlinked.
-			if ( empty( $identity['linked'] ) && ! Consent::allows_linking( (string) ( $identity['consent'] ?? '' ) ) && 'anonymous' !== Settings::get( 'unconsented_orders' ) ) {
+			if ( ! Identity::allows_context( $identity ) && 'anonymous' !== Settings::get( 'unconsented_orders' ) ) {
 				self::save_state( $order, Orders::META_COMPLETED, array( 'status' => 'skipped', 'reason' => $identity['reason'] ?? 'unlinked', 'consent' => $identity['consent'] ?? null ) );
 				return;
 			}
