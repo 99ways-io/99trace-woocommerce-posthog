@@ -226,10 +226,15 @@ check( 'session start: an event a few seconds into the session takes it', Events
 $linked_a  = array( 'linked' => true, 'distinct_id' => 'A', 'user_state' => 'anonymous' );
 $linked_b  = array( 'linked' => true, 'distinct_id' => 'B', 'user_state' => 'anonymous' );
 $account   = array( 'linked' => true, 'distinct_id' => 'wc:shop:7', 'user_state' => 'identified' );
-$unlinked  = array( 'linked' => false, 'distinct_id' => '99hog:order:x' );
+$unlinked  = array( 'linked' => false, 'distinct_id' => '99hog:order:x', 'reason' => 'consent_unknown' );
+$refused   = array( 'linked' => false, 'distinct_id' => '99hog:order:x', 'reason' => 'consent_denied' );
+$switched  = array( 'linked' => false, 'distinct_id' => '99hog:order:x', 'reason' => 'capture_disabled' );
 check( 'replace: unlinked by linked', Orders::may_replace( $unlinked, $linked_a ), true );
 check( 'replace: same visitor refreshed', Orders::may_replace( $linked_a, $linked_a ), true );
-check( 'replace: never linked by unlinked (retry without consent)', Orders::may_replace( $linked_a, $unlinked ), false );
+check( 'replace: never linked by unlinked (retry without an answer)', Orders::may_replace( $linked_a, $unlinked ), false );
+check( 'replace: a refusal before the order wins over the earlier yes', Orders::may_replace( $linked_a, $refused ), true );
+check( 'replace: PostHog switched off before the order wins over the earlier yes', Orders::may_replace( $linked_a, $switched ), true );
+check( 'replace: a refusal also replaces a signed-in account', Orders::may_replace( $account, $refused ), true );
 check( 'replace: never by another browser', Orders::may_replace( $linked_a, $linked_b ), false );
 check( 'replace: sign-in during checkout', Orders::may_replace( $linked_a, $account ), true );
 check( 'replace: never an account by an anonymous browser', Orders::may_replace( $account, $linked_a ), false );

@@ -2,6 +2,14 @@
 
 All notable changes to 99Trace. Versions follow [semantic versioning](https://semver.org); the WordPress.org readme carries the same entries for users.
 
+## 1.1.4 – 2026-12-07
+
+Asked for by the fourth WordPress.org review (7 Dec 2026).
+
+### Fixed
+- A later capture of the same order (block checkout's draft order, then the submission) now replaces a linked identity when it records a refusal (reason `consent_denied`: the shop's consent platform, posthog-js's opt-out or the browser's consent status) or a posthog-js that is switched off (reason `capture_disabled`). Before, `Orders::may_replace()` kept the earlier linked identity, so an order whose buyer withdrew consent before placing it could be sent linked. A capture that only lacks an answer (a payment retry from a browser with no consent record) or comes from another visitor still never replaces the buyer. The 0.2.x visitor, device and session fields are removed when an unlinked identity is saved.
+- A separate upsell order (an order with a parent) created on a buyer's request after a refusal is captured on its own and recorded as refused instead of taking over the parent order's linked identity.
+
 ## 1.1.3 – 2026-12-04
 
 Asked for by the third WordPress.org review (3 Dec 2026).

@@ -271,15 +271,16 @@ $o          = checkout( $p );
 $id         = json_decode( (string) $o->get_meta( '_99w_ph_identity' ), true );
 check( 'consent given again after a withdrawal: order linked', true === ( $id['linked'] ?? null ) && 'granted' === ( $id['consent'] ?? '' ) );
 
-// 6e. A later capture (payment retry from a browser without consent) never replaces the buyer frozen at checkout.
+// 6e. A later capture that only lacks an answer (a payment retry from a browser with no consent record) never
+// replaces the buyer frozen at checkout.
 $_COOKIE = [ $cookie_name => $cookie_json ];
 $o       = checkout( $p );
-$_COOKIE = [ 'CookieConsent' => rawurlencode( "{stamp:'z',necessary:true,preferences:false,statistics:false,marketing:false,method:'explicit',ver:1}" ) ];
+$_COOKIE = [];
 $o       = wc_get_order( $o->get_id() );
 do_action( 'woocommerce_checkout_create_order', $o, array() );
 $o->save();
 $id = json_decode( (string) wc_get_order( $o->get_id() )->get_meta( '_99w_ph_identity' ), true );
-check( 'later capture without consent: identity from checkout kept', '0197-visitor-abc' === ( $id['distinct_id'] ?? '' ) && true === ( $id['linked'] ?? null ) );
+check( 'later capture without an answer: identity from checkout kept', '0197-visitor-abc' === ( $id['distinct_id'] ?? '' ) && true === ( $id['linked'] ?? null ) );
 $_COOKIE = [ $cookie_name => $cookie_json ];
 
 // 6f. The browser's "no" wins over the shop's "yes" (WordPress.org review 3): an envelope that refused PostHog,
@@ -330,6 +331,71 @@ check( 'control: browser and shop both say yes: linked, with IP and browser', $m
 $legacy = [ 'distinct_id' => '99hog:order:legacy', 'source' => 'none', 'linked' => false, 'reason' => 'consent_denied', 'consent' => 'granted', 'props' => [] ];
 $ev     = \W99Phwc\Events::build( 'Order Refunded', 'refund', [ 'legacy' ], gmdate( 'Y-m-d\TH:i:s\Z' ), [ 'order_id' => 'legacy' ], $legacy, [ 'ip' => '203.0.113.9', 'user_agent' => $real['props']['$raw_user_agent'], 'current_url' => 'https://shop.example/checkout/', 'referrer' => 'https://www.google.com/' ] );
 check( 'identity stored before 1.1.3 (refused in the browser, shop granted): no buyer details', ! Identity::allows_context( $legacy ) && $no_buyer_details( $ev ), wp_json_encode( $ev['properties'] ) );
+$_COOKIE = [ $cookie_name => $cookie_json ];
+
+// 6g. Consent withdrawn between the first capture and the order (WordPress.org review 4): block checkout's draft order
+// captured the buyer while they had said yes; they refused (in the shop's banner, or PostHog was switched off in their
+// browser) before the order was placed. The later capture wins: the order is recorded as refused, its visitor ID is
+// removed, and it is never sent linked.
+set_opt( 'unconsented_orders', 'skip' );
+$store_api = static function ( $o, $envelope ) {
+	$req = new WP_REST_Request( 'POST', '/wc/store/v1/checkout' );
+	$req->set_param( 'extensions', [ Orders::STORE_API => [ 'identity' => wp_json_encode( $envelope ) ] ] );
+	do_action( 'woocommerce_store_api_checkout_update_order_from_request', $o, $req );
+	$o->save();
+	return wc_get_order( $o->get_id() );
+};
+$withdrawals = [
+	'refused in the shop\'s banner'     => [ [ 'CookieConsent' => rawurlencode( "{stamp:'w',necessary:true,preferences:false,statistics:false,marketing:false,method:'explicit',ver:1}" ), $cookie_name => $cookie_json ], [], [ 'consent_denied', 'denied' ] ],
+	'refused in the browser'            => [ [ 'CookieConsent' => $granted_cb, $cookie_name => $cookie_json ], [ 'consent_status' => 'denied' ], [ 'consent_denied', 'denied' ] ],
+	'PostHog switched off in the browser' => [ [ 'CookieConsent' => $granted_cb, $cookie_name => $cookie_json ], [ 'capturing' => false, 'consent_status' => 'pending' ], [ 'capture_disabled', 'unknown' ] ],
+];
+foreach ( $withdrawals as $case => [ $cookies_after, $over, $expect ] ) {
+	$distinct = '0197-visitor-abc'; // posthog-js's cookie and envelope name the same visitor, as in a real browser.
+	$envelope = [ 'distinct_id' => $distinct, 'device_id' => $distinct ] + $real;
+	$_COOKIE  = [ 'CookieConsent' => $granted_cb, $cookie_name => $cookie_json ];
+	$o        = checkout( $p, 'store-api' );
+	$o        = $store_api( $o, $envelope );
+	$first    = json_decode( (string) $o->get_meta( Orders::META_IDENTITY ), true );
+	$_COOKIE  = $cookies_after;
+	$o        = $store_api( $o, $over + $envelope );
+	$id       = json_decode( (string) $o->get_meta( Orders::META_IDENTITY ), true );
+	check( "withdrawn before the order, $case: first capture was linked", $distinct === ( $first['distinct_id'] ?? '' ) && true === ( $first['linked'] ?? null ), wp_json_encode( $first ) );
+	check( "withdrawn before the order, $case: recorded as " . $expect[1] . ', not linked, no visitor ID kept', false === ( $id['linked'] ?? null ) && $expect === [ $id['reason'] ?? '', $id['consent'] ?? '' ] && 0 === strpos( (string) ( $id['distinct_id'] ?? '' ), '99hog:order:' ) && '' === (string) $o->get_meta( Orders::META_LEGACY_VISITOR ), wp_json_encode( $id ) );
+	$before_n = count( sent_events( 'Order Completed' ) );
+	$o->payment_complete( 'tr_6g_' . md5( $case ) );
+	run_pending();
+	check( "withdrawn before the order, $case: not sent", $before_n === count( sent_events( 'Order Completed' ) ) && 'skipped' === ( state( $o )['status'] ?? '' ) );
+}
+// The same two captures with consent kept: one linked order, sent under the visitor.
+$distinct = '0197-visitor-abc';
+$envelope = [ 'distinct_id' => $distinct, 'device_id' => $distinct ] + $real;
+$_COOKIE  = [ 'CookieConsent' => $granted_cb, $cookie_name => $cookie_json ];
+$o        = $store_api( $store_api( checkout( $p, 'store-api' ), $envelope ), $envelope );
+$o->payment_complete( 'tr_6g_control' );
+run_pending();
+$m = last_event( 'Order Completed' );
+check( 'control: consent kept through both captures: linked and sent with the buyer\'s details', $m && $distinct === $m['distinct_id'] && isset( $m['properties']['$ip'] ) );
+
+// 6h. A separate upsell order created after the buyer refused: not linked through its parent order. Without a
+// refusal it still belongs to the parent's buyer.
+$_COOKIE = [ $cookie_name => $cookie_json ];
+$parent  = checkout( $p );
+$upsell  = static function ( $parent ) use ( $p ) {
+	$c = new WC_Order();
+	$c->set_parent_id( $parent->get_id() );
+	$c->set_created_via( 'upsell' );
+	$c->add_product( $p, 1 );
+	$c->set_billing_email( EMAIL );
+	$c->calculate_totals();
+	$c->save(); // woocommerce_new_order: Orders::capture_other().
+	return json_decode( (string) wc_get_order( $c->get_id() )->get_meta( Orders::META_IDENTITY ), true );
+};
+$id = $upsell( $parent );
+check( 'upsell order, consent kept: the parent\'s buyer', '0197-visitor-abc' === ( $id['distinct_id'] ?? '' ) && true === ( $id['linked'] ?? null ) && 'parent_order' === ( $id['source'] ?? '' ), wp_json_encode( $id ) );
+$_COOKIE = [ 'CookieConsent' => rawurlencode( "{stamp:'u',necessary:true,preferences:false,statistics:false,marketing:false,method:'explicit',ver:1}" ), $cookie_name => $cookie_json ];
+$id      = $upsell( $parent );
+check( 'upsell order after a refusal: recorded as refused, not linked through the parent', false === ( $id['linked'] ?? null ) && [ 'consent_denied', 'denied' ] === [ $id['reason'] ?? '', $id['consent'] ?? '' ], wp_json_encode( $id ) );
 $_COOKIE = [ $cookie_name => $cookie_json ];
 
 // 7. Order placed before the plugin was switched on: nothing frozen, not sent.

@@ -3,7 +3,7 @@
  * Plugin Name:          99Trace: Easy Integration with PostHog for WooCommerce
  * Plugin URI:           https://99trace.com
  * Description:          Integrate WooCommerce with PostHog in one click. Track customer activity with unified user identities across server and client sides.
- * Version:              1.1.3
+ * Version:              1.1.4
  * Requires at least:    6.5
  * Requires PHP:         8.0
  * Requires Plugins:     woocommerce
@@ -25,7 +25,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'W99_PHWC_TRACE_VERSION', '1.1.3' );
+define( 'W99_PHWC_TRACE_VERSION', '1.1.4' );
 define( 'W99_PHWC_TRACE_FILE', __FILE__ );
 define( 'W99_PHWC_TRACE_DIR', __DIR__ );
 

@@ -108,6 +108,13 @@ final class Orders {
 			// An order created from another order (a separate upsell order) belongs to the same buyer.
 			$parent = $order->get_parent_id() ? wc_get_order( $order->get_parent_id() ) : null;
 			if ( $parent instanceof \WC_Order && $parent->meta_exists( self::META_IDENTITY ) ) {
+				if ( self::is_buyer_request() && Consent::DENIED === self::request_consent( false ) ) {
+					// The buyer refused after the parent order (in the shop's consent banner or in posthog-js): this
+					// order is captured on its own and recorded as refused, never linked through the parent.
+					$this->capture( $order, null );
+					$order->save_meta_data();
+					return;
+				}
 				$identity           = self::identity( $parent );
 				$identity['source'] = Identity::SOURCE_PARENT;
 				$order->update_meta_data( self::META_IDENTITY, wp_json_encode( $identity ) );
@@ -150,8 +157,8 @@ final class Orders {
 
 	/**
 	 * Read and freeze the buyer's identity on the order (saved with the order by the caller).
-	 * A later capture (the checkout submission after a draft order, a payment retry) may refresh it
-	 * but never weakens it: see may_replace().
+	 * A later capture (the checkout submission after a draft order, a payment retry) may refresh it;
+	 * only a refusal or a switched-off PostHog weakens it: see may_replace().
 	 */
 	/**
 	 * @param \WC_Order  $order       The order being created.
@@ -170,8 +177,7 @@ final class Orders {
 			$shop     = Visitor::from_cookie();
 			// Evidence of an earlier consent: posthog-js's cookie, or the envelope of a posthog-js that is capturing.
 			// A switched-off posthog-js (before the answer) and the shop's own visitor cookie are no such evidence.
-			$evidence = null !== $cookie || ( null !== $browser && false !== ( $browser['capturing'] ?? null ) );
-			$consent  = Consent::evaluate( Settings::consent_mode(), $cookies, $ckey, $evidence, function_exists( 'wp_has_consent' ) ? 'wp_has_consent' : null );
+			$consent  = self::request_consent( null !== $cookie || ( null !== $browser && false !== ( $browser['capturing'] ?? null ) ) );
 			$user_id  = (int) $order->get_customer_id();
 			$customer = ( $user_id && Settings::on( 'identify_customers' ) && get_current_user_id() === $user_id ) ? Settings::customer_distinct_id( $user_id ) : null;
 			$fallback = self::ANONYMOUS_PREFIX . Uuid::event( Settings::store(), 'order', array( (string) $order->get_id() ?: wp_generate_uuid4() ) );
@@ -220,6 +226,11 @@ final class Orders {
 				if ( ! empty( $identity['session_id'] ) ) {
 					$order->update_meta_data( self::META_LEGACY_SESSION, $identity['session_id'] );
 				}
+			} else {
+				// A refusal replaced a linked identity: no visitor ID of it stays on the order.
+				$order->delete_meta_data( self::META_LEGACY_VISITOR );
+				$order->delete_meta_data( self::META_LEGACY_DEVICE );
+				$order->delete_meta_data( self::META_LEGACY_SESSION );
 			}
 			Plugin::log( 'debug', 'Checkout identity for order ' . $order->get_id() . ': ' . $identity['source'] . ( $identity['linked'] ? '' : ' (' . $identity['reason'] . ')' ) . ', consent ' . $consent );
 		} catch ( \Throwable $e ) {
@@ -228,12 +239,26 @@ final class Orders {
 	}
 
 	/**
+	 * The consent state this request shows (Consent::evaluate()).
+	 *
+	 * @param bool $evidence posthog-js's cookie, or the envelope of a posthog-js that is capturing, is present.
+	 */
+	private static function request_consent( bool $evidence ): string {
+		return Consent::evaluate( Settings::consent_mode(), Util::request_cookies(), Settings::cookie_key(), $evidence, function_exists( 'wp_has_consent' ) ? 'wp_has_consent' : null );
+	}
+
+	/**
 	 * Whether a later capture may replace the identity already on the order. Refreshing the same
 	 * visitor (block checkout's draft order, then the submission) and a sign-in during checkout are
-	 * allowed; a payment retry from another browser or without consent never replaces the buyer.
+	 * allowed. A refusal, or PostHog switched off in the browser, always replaces it: consent withdrawn
+	 * before the order was placed wins over the earlier yes. A capture that only lacks an answer (a
+	 * payment retry from another browser) or comes from another visitor never replaces the buyer.
 	 */
 	public static function may_replace( array $previous, array $next ): bool {
 		if ( empty( $previous['linked'] ) ) {
+			return true;
+		}
+		if ( in_array( $next['reason'] ?? '', array( 'consent_denied', 'capture_disabled' ), true ) ) {
 			return true;
 		}
 		if ( empty( $next['linked'] ) ) {
