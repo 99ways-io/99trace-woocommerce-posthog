@@ -64,7 +64,12 @@ Event and property names follow PostHog's ecommerce events. Amounts are numbers;
 * WooCommerce 8.7 or later.
 * A PostHog project: PostHog Cloud (EU or US) or self-hosted PostHog. PostHog has a free tier.
 
-99Trace is built by [99Ways](https://99ways.io) and is open source: [github.com/99ways-io/99trace-woocommerce-posthog](https://github.com/99ways-io/99trace-woocommerce-posthog). It is not affiliated with or endorsed by PostHog Inc. or by WooCommerce and Automattic. PostHog and WooCommerce are trademarks of their owners.
+= Documentation and source code =
+
+* Setup guide and full documentation: [99trace.com](https://99trace.com)
+* Source code, releases and issues: [GitHub](https://github.com/99ways-io/99trace-woocommerce-posthog)
+
+99Trace is built by [99Ways](https://99ways.io) and is open source (GPL). It is not affiliated with or endorsed by PostHog Inc. or by WooCommerce and Automattic. PostHog and WooCommerce are trademarks of their owners.
 
 == External services ==
 
@@ -90,6 +95,8 @@ PostHog's [terms of service](https://posthog.com/terms), [privacy policy](https:
 5. Choose how PostHog handles consent under Consent.
 6. If PostHog already runs on your site through another plugin or a code snippet, remove it, then switch on "Run PostHog in the browser". Keep the same project key and every visitor stays the same person.
 7. Set the mode to On.
+
+The [setup guide on 99trace.com](https://99trace.com/setup/) walks through each step, including the test order and the consent choice.
 
 == Frequently Asked Questions ==
 
@@ -133,10 +140,6 @@ No plugin can do that on its own: what you need depends on your country, your sh
 
 Yes. Under Events, each event 99Trace sends has a switch and an optional name. A renamed event is still sent exactly once.
 
-= I used "99Hog for WooCommerce". How do I switch? =
-
-99Trace is the new name of 99Hog for WooCommerce. Install and activate 99Trace, deactivate 99Hog (99Trace waits, with a notice, while 99Hog is active), then clear your page cache. Settings, queued events and visitor IDs carry over. Server events now carry `$lib` `99trace` instead of `99hog-woocommerce`.
-
 = Where do I report a bug or a security issue? =
 
 Bugs and ideas: [GitHub issues](https://github.com/99ways-io/99trace-woocommerce-posthog/issues). Security issues: privately, as described in [SECURITY.md](https://github.com/99ways-io/99trace-woocommerce-posthog/blob/main/SECURITY.md).
@@ -170,12 +173,10 @@ Bugs and ideas: [GitHub issues](https://github.com/99ways-io/99trace-woocommerce
 * New: Events → Product custom fields sends product custom fields too, the visible ones or all of them. Off by default; WooCommerce's own cost of goods is sent only with "all". None of it is ever printed into pages.
 
 = 1.0.0 =
-* First public release. 99Trace was piloted on live shops under the name "99Hog for WooCommerce" (0.2 to 0.6).
+* First public release (piloted on live shops as 99Hog for WooCommerce).
 * New: translation-ready (text domain `99trace-integration-with-posthog-for-woocommerce`).
 * New: a suggested privacy policy text under Settings → Privacy → Policy Guide, following your settings.
 * New: uninstalling removes 99Trace's settings and scheduled tasks. Order data stays with the orders, so a reinstall never sends an order twice.
-* New: while 99Hog for WooCommerce is still active, 99Trace waits and shows how to switch.
-* Changed: server events carry `$lib` `99trace` (was `99hog-woocommerce`).
 * Changed: the developer filter for posthog-js options can no longer replace the options 99Trace's identity, consent and privacy handling depend on.
 * Fixed: the coverage report now counts orders that a gateway marks paid without a payment date, such as cash on delivery. 99Trace already sent their purchases.
 
@@ -197,4 +198,4 @@ New name and stricter cleaning of request data. Tracking is unchanged.
 Products in events now carry their attributes, categories, prices, stock status and the rest of their public WooCommerce data. Custom fields stay off unless you choose them.
 
 = 1.0.0 =
-First public release. Coming from 99Hog for WooCommerce: activate 99Trace, then deactivate 99Hog. Settings, queued events and visitor IDs carry over.
+First public release.

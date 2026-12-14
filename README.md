@@ -98,10 +98,6 @@ Requirements: WordPress 6.5+, WooCommerce 8.7+, PHP 8.0+, and a PostHog project 
 
 Every setting explains itself on its page.
 
-### Switching from 99Hog for WooCommerce
-
-99Trace is the new name of 99Hog for WooCommerce (0.2 to 0.6, piloted on live shops). Install and activate 99Trace, deactivate 99Hog (99Trace waits with a notice while 99Hog is active), then clear your page cache. Settings, queued events and visitor IDs carry over: stored names keep their `w99_phwc_` prefix and event IDs keep their `99hog:v1:` scheme. Server events now carry `$lib: 99trace`.
-
 ## Privacy
 
 99Trace sends data only to the PostHog project you configure, and only once you set the mode to On. It never sends postal addresses or order keys, never uses an e-mail address as an ID, and removes order keys and e-mail addresses from every URL. Customer details on the person (e-mail, name, phone) are optional and only for visitors who may be recorded. WordPress's privacy tools export and erase what 99Trace keeps on orders. What is sent, and when, is listed in the [readme's External services section](99trace-integration-with-posthog-for-woocommerce/readme.txt).
