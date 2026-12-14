@@ -1,0 +1,52 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "99Trace preview",
+    "description": "A temporary WooCommerce shop with 99Trace in Test mode: events are written to a log, nothing is sent to PostHog.",
+    "author": "99ways",
+    "categories": [
+      "Ecommerce"
+    ]
+  },
+  "landingPage": "/wp-admin/admin.php?page=wc-settings&tab=99trace",
+  "preferredVersions": {
+    "php": "8.3",
+    "wp": "latest"
+  },
+  "steps": [
+    {
+      "step": "login",
+      "username": "admin",
+      "password": "password"
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "wordpress.org/plugins",
+        "slug": "woocommerce"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "wordpress.org/plugins",
+        "slug": "99trace-integration-with-posthog-for-woocommerce"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "writeFile",
+      "path": "/wordpress/wp-content/mu-plugins/99trace-preview.php",
+      "data": "<?php\n// 99Trace Live Preview only: explains the demo and keeps every request to PostHog inside this browser tab.\n@ini_set( 'display_errors', '0' ); // PHP notices must not break the checkout's JSON replies.\nadd_filter( 'pre_wp_mail', '__return_true' ); // The preview cannot send e-mail: skip it quietly.\n// A browser has no cron: run 99Trace's due background tasks (the paid-order event) at the end of each request.\nadd_action( 'shutdown', function () {\n\tif ( ! function_exists( 'as_get_scheduled_actions' ) || ! class_exists( 'ActionScheduler' ) ) {\n\t\treturn;\n\t}\n\t$ids = as_get_scheduled_actions( array( 'group' => 'w99-phwc', 'status' => ActionScheduler_Store::STATUS_PENDING, 'date' => gmdate( 'Y-m-d H:i:s', time() + 1 ), 'date_compare' => '<=', 'per_page' => 10 ), 'ids' );\n\tforeach ( $ids as $id ) {\n\t\ttry {\n\t\t\tActionScheduler::runner()->process_action( $id, '99trace-preview' );\n\t\t} catch ( Throwable $e ) {\n\t\t\t// Leave it for the next request.\n\t\t}\n\t}\n}, 5 );\nadd_filter( 'pre_http_request', function ( $pre, $args, $url ) {\n\t$host = (string) wp_parse_url( $url, PHP_URL_HOST );\n\tif ( false !== strpos( $host, 'posthog.com' ) ) {\n\t\treturn new WP_Error( '99trace_preview', 'The 99Trace preview never contacts PostHog.' );\n\t}\n\treturn $pre;\n}, 10, 3 );\nadd_action( 'admin_notices', function () {\n\tif ( ! current_user_can( 'manage_options' ) ) {\n\t\treturn;\n\t}\n\t$shop = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/' );\n\t$logs = admin_url( 'admin.php?page=wc-status&tab=logs&source=99trace' );\n\techo '<div class=\"notice notice-info\"><p><strong>99Trace preview.</strong> A temporary demo shop that runs only in your browser and disappears when you close the tab. 99Trace is in <strong>Test mode</strong>: it works out each event and writes it to a log instead of sending it, and this preview never contacts PostHog.</p><p>Try it: <a href=\"' . esc_url( $shop ) . '\">place an order in the shop</a> and pay with <strong>Cash on delivery</strong>, then open <a href=\"' . esc_url( $logs ) . '\">WooCommerce &rarr; Status &rarr; Logs</a> and the 99trace log to see the Order Completed event 99Trace would have sent. Refund the order from its order screen to see Order Refunded.</p><p>To keep everything in your browser, PostHog&rsquo;s browser library is off here, so cart and checkout events, which follow the visitor through it, are not shown. Shop staff are recorded so you can test as the shop admin; on a real shop they are left out by default.</p></div>';\n} );\n"
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php require '/wordpress/wp-load.php';\nupdate_option( 'woocommerce_onboarding_profile', array( 'skipped' => true ) );\nupdate_option( 'woocommerce_task_list_hidden', 'yes' );\nupdate_option( 'woocommerce_task_list_complete', 'yes' );\nupdate_option( 'woocommerce_show_marketplace_suggestions', 'no' );\nupdate_option( 'woocommerce_allow_tracking', 'no' );\nupdate_option( 'woocommerce_coming_soon', 'no' );\nupdate_option( 'blogname', '99Trace demo shop' );\nupdate_option( 'woocommerce_currency', 'EUR' );\nupdate_option( 'woocommerce_default_country', 'NL' );\nupdate_option( 'woocommerce_store_city', 'Amsterdam' );\nforeach ( array( array( 'Linen apron', '34.00' ), array( 'Stoneware mug', '18.50' ), array( 'Garden twine', '7.90' ) ) as $p ) {\n\t$product = new WC_Product_Simple();\n\t$product->set_name( $p[0] );\n\t$product->set_regular_price( $p[1] );\n\t$product->set_virtual( true );\n\t$product->set_status( 'publish' );\n\t$product->save();\n}\nupdate_option( 'woocommerce_cod_settings', array( 'enabled' => 'yes', 'title' => 'Cash on delivery', 'enable_for_virtual' => 'yes' ) );\ndelete_transient( '_wc_activation_redirect' );\nupdate_option( 'woocommerce_task_list_hidden_lists', array( 'setup', 'extended' ) );\nforeach ( array( 'mode' => 'test', 'host' => 'https://eu.i.posthog.com', 'delay_minutes' => '0', 'consent' => 'none', 'browser' => 'no', 'record_staff' => 'yes', 'record_editors' => 'yes' ) as $k => $v ) {\n\tupdate_option( 'w99_phwc_' . $k, $v );\n}\n"
+    }
+  ]
+}

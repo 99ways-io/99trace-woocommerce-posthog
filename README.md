@@ -17,7 +17,7 @@
 
 99Trace is a free, open-source WordPress plugin that connects WooCommerce to [PostHog](https://posthog.com). Your shop's server sends every purchase, refund and cancellation, so payment redirects, in-app browsers and ad blockers no longer lose orders, and posthog-js and the server share one visitor ID, so every event lands on the same person.
 
-**[99trace.com](https://99trace.com)** · [Download the latest release](https://github.com/99ways-io/99trace-woocommerce-posthog/releases/latest) · [How it works](#how-it-works) · [Events](#events) · [Developers](docs/developers.md) · [Design](docs/design.md)
+**[99trace.com](https://99trace.com)** · [WordPress.org](https://wordpress.org/plugins/99trace-integration-with-posthog-for-woocommerce/) · [Download the latest release](https://github.com/99ways-io/99trace-woocommerce-posthog/releases/latest) · [How it works](#how-it-works) · [Events](#events) · [Developers](docs/developers.md) · [Design](docs/design.md)
 
 ## Why
 
@@ -91,7 +91,7 @@ Every property and its source: [docs/properties.md](docs/properties.md).
 
 Requirements: WordPress 6.5+, WooCommerce 8.7+, PHP 8.0+, and a PostHog project (PostHog Cloud EU or US, or self-hosted).
 
-1. Upload the zip from the [latest release](https://github.com/99ways-io/99trace-woocommerce-posthog/releases/latest) under Plugins → Add New → Upload. 99Trace is in review for the WordPress.org plugin directory; once it is listed there, you can install and update it from Plugins → Add New.
+1. In WordPress, go to Plugins → Add New Plugin, search for **99Trace**, then Install Now and Activate ([WordPress.org page](https://wordpress.org/plugins/99trace-integration-with-posthog-for-woocommerce/)). Updates then come through Dashboard → Updates. Or upload the zip from the [latest release](https://github.com/99ways-io/99trace-woocommerce-posthog/releases/latest) under Plugins → Add New Plugin → Upload Plugin.
 2. Open **WooCommerce → 99Trace**, enter your PostHog project API key and host.
 3. Set the mode to **Test**, place a test order and read the events in WooCommerce → Status → Logs (source `99trace`).
 4. Choose your consent setting, switch on **Run PostHog in the browser** once any other PostHog plugin or snippet is removed, and set the mode to **On**.
@@ -115,7 +115,7 @@ tests/run.sh                                            # 200+ checks on a throw
 bin/build-zip.sh                                        # dist/99trace-integration-with-posthog-for-woocommerce-<version>.zip, as WordPress.org receives it
 ```
 
-Pull requests also run [Plugin Check](https://wordpress.org/plugins/plugin-check/), the WordPress.org review tool, on every change. Release 1.0.0 passes all of its categories with no errors or warnings.
+Pull requests also run [Plugin Check](https://wordpress.org/plugins/plugin-check/), the WordPress.org review tool, on every change. Every release passes all of its categories with no errors or warnings.
 
 | Path | What it holds |
 | --- | --- |
@@ -123,7 +123,6 @@ Pull requests also run [Plugin Check](https://wordpress.org/plugins/plugin-check
 | `tests/` | Unit tests and WordPress Playground checks |
 | `docs/` | Design, properties and developer hooks |
 | `brand/` | Logo, icon, colours and the build that regenerates them |
-| `website/` | [99trace.com](https://99trace.com): the page, its build and its Cloudflare deployment (`cf deploy`) |
 | `.wordpress-org/` | Icon, banners and screenshots for the plugin directory |
 | `bin/` | Release build |
 

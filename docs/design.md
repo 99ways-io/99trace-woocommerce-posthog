@@ -89,7 +89,7 @@ flowchart TD
 
 Merges are left for joins across browsers or devices, where they are the right tool. PostHog marks a person "identified" after any `alias` or `identify` and then refuses to merge it into another existing person (an ingestion warning, not an error; `person_profiles` does not change this). Merging every cart session into its browser with `alias` would therefore have broken the later joins for those visitors: a returning customer's sign-in, a thank-you page in a browser with its own history, and any `identify` the shop's other tools make. Joining in one browser by sharing the ID leaves those persons unmerged, so the cross-browser merges still go through. `$merge_dangerously` (no safety check, cannot be undone) is never sent.
 
-The first 0.5.0 build (PR #4) held such events in the database for the visitor's WooCommerce session until posthog-js had an ID. Sharing the ID needs no storage on the server, sends each event at once with its own time, and has no 30-minute wait for visitors whose posthog-js never loads.
+The first 0.5.0 build held such events in the database for the visitor's WooCommerce session until posthog-js had an ID. Sharing the ID needs no storage on the server, sends each event at once with its own time, and has no 30-minute wait for visitors whose posthog-js never loads.
 
 What the order adds across browsers is unchanged: WordPress has no visitor ID that crosses from an in-app browser to the default browser; the order does. The checkout copies the visitor's ID, device, session and a snapshot of posthog-js's properties onto the order, and the order key joins the browser the buyer returns in.
 

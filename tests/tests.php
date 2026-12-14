@@ -703,7 +703,7 @@ $render = function ( $cookies ) {
 	$wp_scripts = new WP_Scripts();
 	$_COOKIE    = $cookies;
 	( new Storefront( new Queue() ) )->enqueue();
-	return (string) $wp_scripts->get_data( 'w99-phwc', 'before' )[1] ?? '';
+	return $wp_scripts->get_inline_script_data( 'w99-phwc', 'before' );
 };
 $a = $render( [ $cookie_name => $cookie_json ] );
 $b = $render( [] );
@@ -1067,7 +1067,7 @@ $sf   = new Storefront( new Queue() );
 $sf->detect_order_page();
 $wp_scripts = new WP_Scripts();
 $sf->enqueue();
-$e   = (string) ( $wp_scripts->get_data( 'w99-phwc', 'before' )[1] ?? '' );
+$e   = $wp_scripts->get_inline_script_data( 'w99-phwc', 'before' );
 $cfg = json_decode( substr( $e, strpos( $e, '{' ), strrpos( $e, '}' ) - strpos( $e, '{' ) + 1 ), true );
 $_GET = [];
 check( 'thank-you page: the order is offered for linking; no ID printed', true === ( $cfg['orderLink']['claimable'] ?? null ) && ! isset( $cfg['orderLink']['distinct_id'] ), wp_json_encode( $cfg['orderLink'] ?? null ) );
@@ -1747,7 +1747,7 @@ try {
 	$sf->checkout_started();
 	$sf->enqueue();
 	unset( $_SERVER['HTTP_SEC_PURPOSE'] );
-	$cfg = (string) $wp_scripts->get_data( 'w99-phwc', 'before' )[1] ?? '';
+	$cfg = $wp_scripts->get_inline_script_data( 'w99-phwc', 'before' );
 	$cfg = json_decode( substr( $cfg, strpos( $cfg, '{' ), strrpos( $cfg, '}' ) - strpos( $cfg, '{' ) + 1 ), true );
 	check( 'loaded in advance: the module is told where to report and which token', preg_match( '/^[a-f0-9]{32}$/', (string) ( $cfg['shown'] ?? '' ) ) && false !== strpos( (string) ( $cfg['shownUrl'] ?? '' ), 'wc-ajax=w99_phwc_shown' ) && defined( 'DONOTCACHEPAGE' ) );
 	( new Storefront( new Queue() ) )->release_shown( (string) ( $cfg['shown'] ?? '' ) );

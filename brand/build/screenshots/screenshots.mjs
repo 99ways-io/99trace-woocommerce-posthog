@@ -45,5 +45,10 @@ await shot('/wp-admin/post.php?action=edit&post=14', 'screenshot-5.png', async (
     window.scrollTo(0, 0);
   });
 });
+// The coverage report needs paid web orders: the sandbox's seed helper places 18 as a guest shopper (no admin
+// session, which 99Trace leaves out) and sends them to the local sink. It runs once per sandbox.
+await page.context().clearCookies();
+await page.goto(`${base}/?seed99trace=hedgerow`, { waitUntil: 'domcontentloaded' });
+await page.goto(`${base}/wp-admin/?autologin=1`);
 await shot('/wp-admin/admin.php?page=wc-status&tab=99trace', 'screenshot-6.png');
 await browser.close();

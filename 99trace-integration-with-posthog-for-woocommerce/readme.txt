@@ -2,7 +2,7 @@
 Contributors: 99ways
 Tags: posthog, woocommerce, analytics, server-side tracking, ab testing
 Requires at least: 6.5
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
 Stable tag: 1.1.4
 License: GPLv2 or later

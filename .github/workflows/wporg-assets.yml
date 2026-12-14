@@ -1,14 +1,12 @@
 name: WordPress.org readme and assets
 
-# Updates the plugin page (readme.txt, icon, banners, screenshots) without a release, for example after
-# testing a new WordPress version. Runs only once the repository variable WPORG_DEPLOY is "true".
+# Updates the plugin page (readme.txt, icon, banners, screenshots, the preview blueprint) without a release,
+# for example after testing a new WordPress version. Started by hand from the Actions tab, so a readme that
+# already names the next version (Stable tag) never reaches WordPress.org before its release tag does.
+# Needs the repository variable WPORG_DEPLOY = "true" and the SVN_USERNAME / SVN_PASSWORD secrets.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '99trace-integration-with-posthog-for-woocommerce/readme.txt'
-      - '.wordpress-org/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The action reads the readme from the repository root, and with IGNORE_OTHER_FILES it changes
+      # nothing in trunk but readme.txt.
+      - name: Readme at the repository root
+        run: cp 99trace-integration-with-posthog-for-woocommerce/readme.txt readme.txt
       - uses: 10up/action-wordpress-plugin-asset-update@stable
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
@@ -26,4 +28,4 @@ jobs:
           SLUG: 99trace-integration-with-posthog-for-woocommerce
           README_NAME: readme.txt
           ASSETS_DIR: .wordpress-org
-          BUILD_DIR: 99trace-integration-with-posthog-for-woocommerce
+          IGNORE_OTHER_FILES: true

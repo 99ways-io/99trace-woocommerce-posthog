@@ -28,6 +28,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: 99Trace 1.0.0, WooCommerce 11.3, WordPress 7.1, PHP 8.3
+      placeholder: 99Trace 1.1.4, WooCommerce 11.3, WordPress 7.2, PHP 8.3
     validations:
       required: true

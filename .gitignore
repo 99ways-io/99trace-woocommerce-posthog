@@ -8,5 +8,3 @@ staging/tests/playwright-report/
 staging/tests/store.local.json
 staging/tests/results/
 dist/
-.wrangler/
-.cloudflare/
